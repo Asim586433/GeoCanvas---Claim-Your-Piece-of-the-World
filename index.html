@@ -1,0 +1,867 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>GeoCanvas - Claim Your Piece of the World</title>
+    <!-- Leaflet CSS -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet.draw/1.0.4/leaflet.draw.css" />
+    <!-- Stripe -->
+    <script src="https://js.stripe.com/v3/"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .header {
+            background: rgba(255, 255, 255, 0.95);
+            padding: 1rem 2rem;
+            text-align: center;
+            box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1);
+            position: relative;
+            z-index: 1000;
+        }
+
+        .header h1 {
+            color: #333;
+            margin-bottom: 0.5rem;
+        }
+
+        .header p {
+            color: #666;
+        }
+
+        .main-container {
+            display: flex;
+            flex: 1;
+            height: calc(100vh - 120px);
+        }
+
+        /* Sidebar Styles */
+        .sidebar {
+            width: 400px;
+            background: white;
+            padding: 2rem;
+            overflow-y: auto;
+            box-shadow: 2px 0 10px rgba(0, 0, 0, 0.1);
+            z-index: 1000;
+        }
+
+        .controls {
+            display: flex;
+            flex-direction: column;
+            gap: 1.5rem;
+        }
+
+        .control-group {
+            display: flex;
+            flex-direction: column;
+            gap: 0.5rem;
+        }
+
+        .control-group label {
+            font-weight: 600;
+            color: #333;
+        }
+
+        select, input, textarea, button {
+            padding: 0.75rem;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            font-size: 1rem;
+            font-family: inherit;
+        }
+
+        select:focus, input:focus, textarea:focus {
+            outline: none;
+            border-color: #667eea;
+            box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.1);
+        }
+
+        /* Map Container */
+        .map-container {
+            flex: 1;
+            position: relative;
+        }
+
+        #map {
+            height: 100%;
+            width: 100%;
+        }
+
+        /* Calculator Styles */
+        .area-calculator {
+            background: #f8f9fa;
+            padding: 1.5rem;
+            border-radius: 8px;
+            border: 1px solid #e9ecef;
+        }
+
+        .price-display {
+            font-size: 1.5rem;
+            font-weight: bold;
+            color: #28a745;
+            margin: 1rem 0;
+        }
+
+        /* Button Styles */
+        .pay-button {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border: none;
+            padding: 1rem 2rem;
+            font-size: 1.1rem;
+            font-weight: 600;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: transform 0.2s, box-shadow 0.2s;
+            width: 100%;
+        }
+
+        .pay-button:hover:not(:disabled) {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 20px rgba(102, 126, 234, 0.4);
+        }
+
+        .pay-button:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
+        /* Agreement Checkbox */
+        .agreement {
+            background: #fff3cd;
+            border: 1px solid #ffeaa7;
+            padding: 1rem;
+            border-radius: 4px;
+            margin: 1rem 0;
+        }
+
+        .agreement label {
+            display: flex;
+            align-items: flex-start;
+            gap: 0.5rem;
+            cursor: pointer;
+        }
+
+        /* Content Upload */
+        .content-upload {
+            margin-top: 2rem;
+            padding-top: 2rem;
+            border-top: 2px solid #eee;
+        }
+
+        .image-preview {
+            margin-top: 1rem;
+        }
+
+        .image-preview img {
+            max-width: 100%;
+            max-height: 200px;
+            border-radius: 4px;
+            border: 1px solid #ddd;
+        }
+
+        /* Modals */
+        .modal {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.5);
+            z-index: 2000;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .modal-content {
+            background: white;
+            padding: 2rem;
+            border-radius: 8px;
+            max-width: 500px;
+            width: 90%;
+            max-height: 90vh;
+            overflow-y: auto;
+        }
+
+        .modal-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 1.5rem;
+        }
+
+        .close-modal {
+            background: none;
+            border: none;
+            font-size: 1.5rem;
+            cursor: pointer;
+            color: #666;
+        }
+
+        /* Messages */
+        .error-message {
+            background: #fee;
+            color: #c33;
+            padding: 1rem;
+            border-radius: 4px;
+            margin: 1rem 0;
+            border: 1px solid #fcc;
+        }
+
+        .success-message {
+            background: #efe;
+            color: #383;
+            padding: 1rem;
+            border-radius: 4px;
+            margin: 1rem 0;
+            border: 1px solid #cfc;
+        }
+
+        /* Responsive */
+        @media (max-width: 768px) {
+            .main-container {
+                flex-direction: column;
+            }
+            
+            .sidebar {
+                width: 100%;
+                height: 40vh;
+            }
+            
+            .map-container {
+                height: 60vh;
+            }
+        }
+
+        /* Tabs */
+        .tabs {
+            display: flex;
+            border-bottom: 2px solid #eee;
+            margin-bottom: 1.5rem;
+        }
+
+        .tab {
+            padding: 0.75rem 1.5rem;
+            background: none;
+            border: none;
+            cursor: pointer;
+            font-weight: 600;
+            color: #666;
+            position: relative;
+        }
+
+        .tab.active {
+            color: #667eea;
+        }
+
+        .tab.active::after {
+            content: '';
+            position: absolute;
+            bottom: -2px;
+            left: 0;
+            right: 0;
+            height: 2px;
+            background: #667eea;
+        }
+
+        .tab-content {
+            display: none;
+        }
+
+        .tab-content.active {
+            display: block;
+        }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <h1>GeoCanvas</h1>
+        <p>Claim your piece of the world</p>
+    </div>
+
+    <div class="main-container">
+        <!-- Sidebar -->
+        <div class="sidebar">
+            <div class="tabs">
+                <button class="tab active" onclick="switchTab('purchase')">Purchase Area</button>
+                <button class="tab" onclick="switchTab('content')">Upload Content</button>
+            </div>
+
+            <!-- Purchase Tab -->
+            <div id="purchase-tab" class="tab-content active">
+                <div class="controls">
+                    <div class="control-group">
+                        <label>Region:</label>
+                        <select id="region-select">
+                            <option value="europe">Europe (€0.75/km²)</option>
+                            <option value="north-america">North America ($0.50/km²)</option>
+                            <option value="asia">Asia ($0.30/km²)</option>
+                            <option value="africa">Africa ($0.10/km²)</option>
+                            <option value="south-america">South America ($0.20/km²)</option>
+                            <option value="oceania">Oceania ($0.60/km²)</option>
+                        </select>
+                    </div>
+
+                    <div class="instructions">
+                        <p><strong>Instructions:</strong></p>
+                        <p>1. Click "Draw Polygon" button on map</p>
+                        <p>2. Draw your area by clicking points</p>
+                        <p>3. Double-click to complete polygon</p>
+                        <p>4. Check price and proceed to payment</p>
+                    </div>
+
+                    <div id="calculator" class="area-calculator" style="display: none;">
+                        <h3>Area Details</h3>
+                        <p>Area: <span id="area-size">0</span> km²</p>
+                        <p>Price per km²: <span id="price-per-km">$0.00</span></p>
+                        <div class="price-display" id="total-price">Total: $0.00</div>
+                        <div id="availability-message"></div>
+                    </div>
+
+                    <div id="agreement" class="agreement" style="display: none;">
+                        <label>
+                            <input type="checkbox" id="terms-checkbox">
+                            I confirm that I will not upload illegal or copyrighted content.
+                        </label>
+                    </div>
+
+                    <button id="pay-button" class="pay-button" style="display: none;" onclick="initiatePayment()">
+                        Purchase Area
+                    </button>
+
+                    <div id="payment-message"></div>
+                </div>
+            </div>
+
+            <!-- Content Upload Tab -->
+            <div id="content-tab" class="tab-content">
+                <div class="content-upload">
+                    <h3>Upload Content for Purchased Area</h3>
+                    <div class="control-group">
+                        <label>Purchase Session ID:</label>
+                        <input type="text" id="session-id" placeholder="Enter your purchase session ID">
+                    </div>
+
+                    <div class="control-group">
+                        <label>Name/Nickname:</label>
+                        <input type="text" id="content-name" placeholder="Enter a name for your area" maxlength="50">
+                    </div>
+
+                    <div class="control-group">
+                        <label>Description:</label>
+                        <textarea id="content-description" 
+                                  placeholder="Describe your area (max 200 characters)" 
+                                  maxlength="200" 
+                                  rows="3"></textarea>
+                    </div>
+
+                    <div class="control-group">
+                        <label>Upload Image (max 5MB):</label>
+                        <input type="file" id="image-upload" accept="image/jpeg,image/png,image/webp">
+                        <div id="image-preview" class="image-preview"></div>
+                    </div>
+
+                    <button class="pay-button" onclick="uploadContent()">Upload Content</button>
+                    <div id="upload-message"></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Map Container -->
+        <div class="map-container">
+            <div id="map"></div>
+        </div>
+    </div>
+
+    <!-- Success Modal -->
+    <div id="success-modal" class="modal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2>Purchase Successful! 🎉</h2>
+                <button class="close-modal" onclick="closeModal('success-modal')">&times;</button>
+            </div>
+            <p>Your area has been purchased successfully.</p>
+            <p><strong>Session ID:</strong> <span id="purchase-session-id"></span></p>
+            <p>Save this ID to upload content to your area.</p>
+            <p>You can now:</p>
+            <ul style="margin: 1rem 0 1rem 2rem;">
+                <li>Switch to the "Upload Content" tab</li>
+                <li>Enter your session ID</li>
+                <li>Add a name, description, and image</li>
+            </ul>
+            <button class="pay-button" onclick="closeModal('success-modal'); switchTab('content');">
+                Upload Content Now
+            </button>
+        </div>
+    </div>
+
+    <!-- Loading Modal -->
+    <div id="loading-modal" class="modal">
+        <div class="modal-content" style="text-align: center;">
+            <h2>Processing...</h2>
+            <p>Please wait while we process your request.</p>
+            <div style="margin: 2rem 0; font-size: 2rem;">⏳</div>
+        </div>
+    </div>
+
+    <!-- Scripts -->
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet.draw/1.0.4/leaflet.draw.js"></script>
+    <script>
+        // Configuration
+        const CONFIG = {
+            regionPricing: {
+                'europe': { pricePerKm2: 0.75, currency: 'EUR', symbol: '€' },
+                'north-america': { pricePerKm2: 0.50, currency: 'USD', symbol: '$' },
+                'asia': { pricePerKm2: 0.30, currency: 'USD', symbol: '$' },
+                'africa': { pricePerKm2: 0.10, currency: 'USD', symbol: '$' },
+                'south-america': { pricePerKm2: 0.20, currency: 'USD', symbol: '$' },
+                'oceania': { pricePerKm2: 0.60, currency: 'USD', symbol: '$' }
+            },
+            stripePublicKey: 'pk_test_51O3z2kKdIajyIhbVjJfBnCvM2GJtMPFlq5jL3u1E71R0Ww3kpJvYILFj7S7A8k4N3Uq7Q7QXq9U8aQ7rF5fz8p1T00', // Test key
+            backendUrl: 'https://geo-mvp-backend.onrender.com/api' // Replace with your backend URL
+        };
+
+        // State
+        let map = null;
+        let drawnItems = new L.FeatureGroup();
+        let currentPolygon = null;
+        let purchasedAreas = [];
+        let selectedArea = null;
+        let uploadedImage = null;
+
+        // Initialize Map
+        function initMap() {
+            map = L.map('map').setView([20, 0], 2);
+
+            L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                attribution: '© OpenStreetMap contributors',
+                maxZoom: 19
+            }).addTo(map);
+
+            // Add drawing control
+            const drawControl = new L.Control.Draw({
+                draw: {
+                    polygon: {
+                        allowIntersection: false,
+                        drawError: {
+                            color: '#e1e100',
+                            message: '<strong>Error:</strong> Polygon edges cannot cross!'
+                        },
+                        shapeOptions: {
+                            color: '#3388ff',
+                            fillColor: '#3388ff',
+                            fillOpacity: 0.3
+                        }
+                    },
+                    rectangle: false,
+                    circle: false,
+                    circlemarker: false,
+                    marker: false,
+                    polyline: false
+                },
+                edit: false
+            });
+
+            map.addControl(drawControl);
+
+            // Handle drawing events
+            map.on(L.Draw.Event.CREATED, function(e) {
+                const layer = e.layer;
+                handlePolygonCreated(layer);
+            });
+
+            map.on(L.Draw.Event.DRAWSTART, function() {
+                clearSelection();
+            });
+
+            // Load purchased areas
+            loadPurchasedAreas();
+        }
+
+        // Handle polygon creation
+        function handlePolygonCreated(layer) {
+            // Remove any existing drawn polygon
+            drawnItems.clearLayers();
+            
+            // Add new polygon
+            drawnItems.addLayer(layer);
+            map.addLayer(drawnItems);
+            
+            // Calculate area
+            const coordinates = layer.getLatLngs()[0].map(latlng => [latlng.lng, latlng.lat]);
+            selectedArea = coordinates;
+            currentPolygon = layer;
+            
+            // Calculate area in km²
+            const areaKm2 = calculateAreaKm2(coordinates);
+            
+            // Get selected region
+            const region = document.getElementById('region-select').value;
+            const pricing = CONFIG.regionPricing[region];
+            
+            // Calculate price
+            const totalPrice = areaKm2 * pricing.pricePerKm2;
+            
+            // Update UI
+            document.getElementById('calculator').style.display = 'block';
+            document.getElementById('area-size').textContent = areaKm2.toFixed(2);
+            document.getElementById('price-per-km').textContent = `${pricing.symbol}${pricing.pricePerKm2.toFixed(2)}`;
+            document.getElementById('total-price').textContent = `Total: ${pricing.symbol}${totalPrice.toFixed(2)}`;
+            
+            // Check availability (simplified for demo)
+            const isAvailable = checkAreaAvailability(coordinates);
+            
+            if (isAvailable) {
+                document.getElementById('agreement').style.display = 'block';
+                document.getElementById('pay-button').style.display = 'block';
+                document.getElementById('availability-message').innerHTML = 
+                    '<div class="success-message">This area is available for purchase!</div>';
+            } else {
+                document.getElementById('agreement').style.display = 'none';
+                document.getElementById('pay-button').style.display = 'none';
+                document.getElementById('availability-message').innerHTML = 
+                    '<div class="error-message">This area overlaps with an existing purchase.</div>';
+            }
+        }
+
+        // Calculate area in km² (simplified spherical approximation)
+        function calculateAreaKm2(coordinates) {
+            const earthRadiusKm = 6371;
+            let area = 0;
+            
+            for (let i = 0; i < coordinates.length; i++) {
+                const j = (i + 1) % coordinates.length;
+                const [lng1, lat1] = coordinates[i];
+                const [lng2, lat2] = coordinates[j];
+                
+                area += (lng2 - lng1) * Math.sin((lat1 + lat2) * Math.PI / 360);
+            }
+            
+            return Math.abs(area * earthRadiusKm * earthRadiusKm / 2);
+        }
+
+        // Check if area is available
+        function checkAreaAvailability(coordinates) {
+            // Simplified check - just bounding box intersection
+            const newBounds = {
+                minLng: Math.min(...coordinates.map(c => c[0])),
+                maxLng: Math.max(...coordinates.map(c => c[0])),
+                minLat: Math.min(...coordinates.map(c => c[1])),
+                maxLat: Math.max(...coordinates.map(c => c[1]))
+            };
+            
+            return !purchasedAreas.some(area => {
+                const areaBounds = area.bounds;
+                return !(
+                    newBounds.maxLng < areaBounds.minLng ||
+                    newBounds.minLng > areaBounds.maxLng ||
+                    newBounds.maxLat < areaBounds.minLat ||
+                    newBounds.minLat > areaBounds.maxLat
+                );
+            });
+        }
+
+        // Load purchased areas
+        async function loadPurchasedAreas() {
+            try {
+                // For demo, use mock data
+                purchasedAreas = [
+                    {
+                        coordinates: [[-74.006, 40.7128], [-73.9, 40.7128], [-73.9, 40.8], [-74.006, 40.8]],
+                        bounds: { minLng: -74.006, maxLng: -73.9, minLat: 40.7128, maxLat: 40.8 },
+                        content: { name: "Central Park", description: "Beautiful park in NYC", imageUrl: null }
+                    }
+                ];
+                
+                // Display purchased areas on map
+                purchasedAreas.forEach(area => {
+                    const polygon = L.polygon(
+                        area.coordinates.map(coord => [coord[1], coord[0]]),
+                        { color: '#00aa00', fillOpacity: 0.7, fillColor: '#00aa00' }
+                    ).addTo(map);
+                    
+                    // Add popup with content
+                    if (area.content) {
+                        const popupContent = `
+                            <div style="padding: 1rem; max-width: 300px;">
+                                <h3 style="margin-bottom: 0.5rem;">${area.content.name}</h3>
+                                <p style="margin-bottom: 1rem;">${area.content.description}</p>
+                                ${area.content.imageUrl ? 
+                                    `<img src="${area.content.imageUrl}" style="max-width: 100%; border-radius: 4px;">` : 
+                                    ''}
+                            </div>
+                        `;
+                        polygon.bindPopup(popupContent);
+                    }
+                });
+                
+            } catch (error) {
+                console.error('Error loading purchased areas:', error);
+            }
+        }
+
+        // Initiate payment
+        async function initiatePayment() {
+            if (!document.getElementById('terms-checkbox').checked) {
+                showMessage('payment-message', 'Please agree to the terms before purchasing.', 'error');
+                return;
+            }
+            
+            if (!selectedArea) {
+                showMessage('payment-message', 'Please select an area first.', 'error');
+                return;
+            }
+            
+            const region = document.getElementById('region-select').value;
+            const pricing = CONFIG.regionPricing[region];
+            const areaKm2 = parseFloat(document.getElementById('area-size').textContent);
+            const totalPrice = areaKm2 * pricing.pricePerKm2;
+            
+            // For demo, simulate payment
+            showModal('loading-modal');
+            
+            // In production, call your backend
+            setTimeout(() => {
+                closeModal('loading-modal');
+                
+                // Generate a fake session ID for demo
+                const sessionId = 'demo-' + Date.now() + '-' + Math.random().toString(36).substr(2, 9);
+                
+                // Show success modal
+                document.getElementById('purchase-session-id').textContent = sessionId;
+                showModal('success-modal');
+                
+                // Mark area as purchased
+                const polygon = L.polygon(
+                    selectedArea.map(coord => [coord[1], coord[0]]),
+                    { color: '#00aa00', fillOpacity: 0.7, fillColor: '#00aa00' }
+                ).addTo(map);
+                
+                // Clear selection
+                clearSelection();
+                
+                // Store in purchased areas
+                purchasedAreas.push({
+                    coordinates: selectedArea,
+                    bounds: {
+                        minLng: Math.min(...selectedArea.map(c => c[0])),
+                        maxLng: Math.max(...selectedArea.map(c => c[0])),
+                        minLat: Math.min(...selectedArea.map(c => c[1])),
+                        maxLat: Math.max(...selectedArea.map(c => c[1]))
+                    }
+                });
+                
+                showMessage('payment-message', 'Payment successful! Check your email for details.', 'success');
+                
+            }, 2000);
+            
+            /* Production code:
+            try {
+                const response = await fetch(`${CONFIG.backendUrl}/payment/create-session`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        coordinates: selectedArea,
+                        areaKm2: areaKm2,
+                        totalPrice: totalPrice,
+                        currency: pricing.currency,
+                        region: region
+                    })
+                });
+                
+                if (response.ok) {
+                    const data = await response.json();
+                    // Redirect to Stripe Checkout
+                    const stripe = Stripe(CONFIG.stripePublicKey);
+                    await stripe.redirectToCheckout({ sessionId: data.sessionId });
+                } else {
+                    throw new Error('Payment initiation failed');
+                }
+            } catch (error) {
+                showMessage('payment-message', 'Payment initiation failed. Please try again.', 'error');
+            }
+            */
+        }
+
+        // Upload content
+        async function uploadContent() {
+            const sessionId = document.getElementById('session-id').value.trim();
+            const name = document.getElementById('content-name').value.trim();
+            const description = document.getElementById('content-description').value.trim();
+            
+            if (!sessionId || !name) {
+                showMessage('upload-message', 'Please enter session ID and name.', 'error');
+                return;
+            }
+            
+            if (!uploadedImage) {
+                showMessage('upload-message', 'Please select an image to upload.', 'error');
+                return;
+            }
+            
+            showModal('loading-modal');
+            
+            // For demo, simulate upload
+            setTimeout(() => {
+                closeModal('loading-modal');
+                showMessage('upload-message', 'Content uploaded successfully!', 'success');
+                
+                // Clear form
+                document.getElementById('session-id').value = '';
+                document.getElementById('content-name').value = '';
+                document.getElementById('content-description').value = '';
+                document.getElementById('image-preview').innerHTML = '';
+                uploadedImage = null;
+                
+                // In production, this would update the map with the new content
+                console.log('Content uploaded:', { sessionId, name, description });
+                
+            }, 1500);
+            
+            /* Production code:
+            try {
+                const response = await fetch(`${CONFIG.backendUrl}/areas/${sessionId}/content`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        name: name,
+                        description: description,
+                        imageData: uploadedImage
+                    })
+                });
+                
+                if (response.ok) {
+                    showMessage('upload-message', 'Content uploaded successfully!', 'success');
+                    // Clear form
+                    clearUploadForm();
+                    // Reload purchased areas to show new content
+                    loadPurchasedAreas();
+                } else {
+                    throw new Error('Upload failed');
+                }
+            } catch (error) {
+                showMessage('upload-message', 'Upload failed. Please check your session ID.', 'error');
+            }
+            */
+        }
+
+        // Handle image upload
+        document.getElementById('image-upload').addEventListener('change', function(e) {
+            const file = e.target.files[0];
+            if (!file) return;
+            
+            // Validate file type
+            const validTypes = ['image/jpeg', 'image/png', 'image/webp'];
+            if (!validTypes.includes(file.type)) {
+                showMessage('upload-message', 'Invalid file type. Please upload JPG, PNG, or WEBP.', 'error');
+                return;
+            }
+            
+            // Validate file size (5MB)
+            if (file.size > 5 * 1024 * 1024) {
+                showMessage('upload-message', 'File size exceeds 5MB limit.', 'error');
+                return;
+            }
+            
+            const reader = new FileReader();
+            reader.onload = function(event) {
+                uploadedImage = event.target.result;
+                document.getElementById('image-preview').innerHTML = `
+                    <img src="${uploadedImage}" alt="Preview">
+                    <p style="margin-top: 0.5rem; color: #666;">${file.name} (${(file.size/1024/1024).toFixed(2)} MB)</p>
+                `;
+            };
+            reader.readAsDataURL(file);
+        });
+
+        // Tab switching
+        function switchTab(tabName) {
+            // Update tabs
+            document.querySelectorAll('.tab').forEach(tab => {
+                tab.classList.remove('active');
+            });
+            document.querySelectorAll('.tab-content').forEach(content => {
+                content.classList.remove('active');
+            });
+            
+            // Activate selected tab
+            if (tabName === 'purchase') {
+                document.querySelector('.tab:nth-child(1)').classList.add('active');
+                document.getElementById('purchase-tab').classList.add('active');
+            } else {
+                document.querySelector('.tab:nth-child(2)').classList.add('active');
+                document.getElementById('content-tab').classList.add('active');
+            }
+        }
+
+        // Modal functions
+        function showModal(modalId) {
+            document.getElementById(modalId).style.display = 'flex';
+        }
+
+        function closeModal(modalId) {
+            document.getElementById(modalId).style.display = 'none';
+        }
+
+        // Clear selection
+        function clearSelection() {
+            drawnItems.clearLayers();
+            selectedArea = null;
+            document.getElementById('calculator').style.display = 'none';
+            document.getElementById('agreement').style.display = 'none';
+            document.getElementById('pay-button').style.display = 'none';
+            document.getElementById('availability-message').innerHTML = '';
+            document.getElementById('terms-checkbox').checked = false;
+        }
+
+        // Show message
+        function showMessage(elementId, message, type) {
+            const element = document.getElementById(elementId);
+            element.innerHTML = `<div class="${type === 'error' ? 'error-message' : 'success-message'}">${message}</div>`;
+            
+            // Clear message after 5 seconds
+            setTimeout(() => {
+                element.innerHTML = '';
+            }, 5000);
+        }
+
+        // Initialize when page loads
+        window.onload = function() {
+            initMap();
+            
+            // Set up modals
+            document.querySelectorAll('.modal').forEach(modal => {
+                modal.addEventListener('click', function(e) {
+                    if (e.target === this) {
+                        this.style.display = 'none';
+                    }
+                });
+            });
+            
+            // Set up escape key to close modals
+            document.addEventListener('keydown', function(e) {
+                if (e.key === 'Escape') {
+                    document.querySelectorAll('.modal').forEach(modal => {
+                        modal.style.display = 'none';
+                    });
+                }
+            });
+        };
+    </script>
+</body>
+</html>
